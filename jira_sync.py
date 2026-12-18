@@ -63,8 +63,13 @@ class Jira:
                 key, _, value = line.partition("=")
                 cfg[key.strip()] = value.strip().strip("\"'")
         cfg.update(os.environ)
-        url = cfg.get("JIRA_URL", "").rstrip("/")
-        email, token = cfg.get("JIRA_EMAIL"), cfg.get("JIRA_API_TOKEN")
+        for key in ("JIRA_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"):
+            raw = cfg.get(key, "")
+            cfg[key] = raw.strip().strip("\"'").strip()
+            if os.getenv("GITHUB_ACTIONS"):
+                print(f"{key}: {'configured' if cfg[key] else 'missing'}", flush=True)
+        url = cfg["JIRA_URL"].rstrip("/")
+        email, token = cfg["JIRA_EMAIL"], cfg["JIRA_API_TOKEN"]
         if not re.fullmatch(r"https://[a-zA-Z0-9-]+\.atlassian\.net", url) or not email or not token:
             raise SystemExit("Set JIRA_URL (https://site.atlassian.net), JIRA_EMAIL and JIRA_API_TOKEN")
         if cfg.get("JIRA_PROJECT_KEY", "SQA") != "SQA":
@@ -82,10 +87,39 @@ class Jira:
             response = conn.getresponse()
             raw = response.read()
             if response.status not in (200, 201):
-                raise SystemExit(f"Jira HTTP {response.status} at {path}. Check account, permissions and fields.")
+                hint = {
+                    401: "Authentication rejected. Check email and token type or expiry.",
+                    403: "Access denied. Check Jira permissions and access policies.",
+                    404: "Resource missing or hidden. Check the site and issue visibility.",
+                    429: "Rate limit reached. Retry later.",
+                }.get(response.status, "Check Jira access and required fields.")
+                raise SystemExit(f"Jira HTTP {response.status} at {path}. {hint}")
             return json.loads(raw)
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            raise SystemExit(f"Jira request failed at {path} ({type(exc).__name__}).") from None
         finally:
             conn.close()
+
+
+def diagnose(api):
+    checks = [
+        ("Authentication", "myself"),
+        ("Project SQA", "project/SQA"),
+        ("Epic SQA-1", "issue/SQA-1?fields=summary"),
+        ("Summary issue SQA-9", "issue/SQA-9?fields=summary"),
+        ("Comment permission", "mypermissions?issueKey=SQA-9&permissions=ADD_COMMENTS"),
+    ]
+    for label, path in checks:
+        print(f"Checking {label}...", flush=True)
+        data = api.call(path)
+        print(f"{label}: HTTP 200", flush=True)
+        if path == "myself" and not data.get("accountId"):
+            raise SystemExit("Jira did not identify an authenticated account.")
+        if path.startswith("mypermissions"):
+            allowed = data.get("permissions", {}).get("ADD_COMMENTS", {}).get("havePermission")
+            if allowed is not True:
+                raise SystemExit("ADD_COMMENTS not granted or unavailable for SQA-9.")
+            print("ADD_COMMENTS granted for SQA-9", flush=True)
 
 
 def sync(api, rows, create=False):
@@ -159,8 +193,11 @@ def publish(api, mapping, table):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["preview", "check", "import", "publish"])
+    parser.add_argument("mode", choices=["preview", "diagnose", "check", "import", "publish"])
     args = parser.parse_args()
+    if args.mode == "diagnose":
+        diagnose(Jira())
+        raise SystemExit(0)
     rows = cases()
     if args.mode == "preview":
         for fields in rows.values():

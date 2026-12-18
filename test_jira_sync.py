@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -8,6 +9,27 @@ import jira_sync as j
 
 
 class IntegrationTests(unittest.TestCase):
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("jira_sync.http.client.HTTPSConnection")
+    def test_auth_failure_is_private(self, connection, output):
+        response = connection.return_value.getresponse.return_value
+        response.status = 401
+        response.read.return_value = b"private-response"
+        with patch.dict(os.environ, GITHUB_ACTIONS="true", JIRA_URL="https://demo.atlassian.net",
+                        JIRA_EMAIL="private-email", JIRA_API_TOKEN="private-token", clear=True):
+            with self.assertRaisesRegex(SystemExit, "401 at myself") as error:
+                j.diagnose(j.Jira())
+        self.assertNotIn("private-", output.getvalue() + str(error.exception))
+        connection.return_value.request.assert_called_once()
+
+    def test_comment_permission_denied(self):
+        api = Mock()
+        api.call.side_effect = [{"accountId": "demo"}, {}, {}, {},
+                                {"permissions": {"ADD_COMMENTS": {"havePermission": False}}}]
+        with self.assertRaisesRegex(SystemExit, "ADD_COMMENTS not granted"):
+            j.diagnose(api)
+        self.assertTrue(all(len(c.args) == 1 for c in api.call.call_args_list))
+
     def test_import_twice(self):
         rows = j.cases()
         issues = []

@@ -6,7 +6,7 @@ An optional Jira Cloud integration connects each automated case to a task in the
 
 ## Coverage and traceability
 
-The 12 regression cases include five smoke tests. Two additional offline unit tests exercise Jira import and reporting.
+The 12 regression cases include five smoke tests. Four additional offline unit tests exercise Jira import and reporting.
 
 | Jira epic | Test IDs | Automated checks |
 |---|---|---|
@@ -50,8 +50,8 @@ Skip activation if the terminal already shows `(.venv)`. If activation is blocke
 | Run the regression suite | `python -m pytest -v -m regression` |
 | Run one module | `python -m pytest -v tests/test_login.py` |
 | Run a single case | `python -m pytest -v -k tc010` |
-| Run two offline Jira tests | `python -m unittest -v test_jira_sync` |
-| Run all 14 tests together | `python -m pytest -v tests test_jira_sync.py` |
+| Run four offline Jira tests | `python -m unittest -v test_jira_sync` |
+| Run all 16 tests together | `python -m pytest -v tests test_jira_sync.py` |
 
 [pytest.ini](pytest.ini) selects the Chrome channel. The `[chromium]` suffix identifies Playwright's browser engine.
 If pytest reports unknown smoke or regression markers, check that the current directory contains `pytest.ini`.
@@ -89,6 +89,7 @@ The account needs permission to browse issues, create tasks and add comments.
 
 | Command | Effect |
 |---|---|
+| `python jira_sync.py diagnose` | Check authentication, project visibility, SQA-1, SQA-9 and comment permission on SQA-9 without posting. |
 | `python jira_sync.py check` | Read Jira and list matching issue keys or missing cases. |
 | `python jira_sync.py import` | Create missing tasks under the four epics and cache their keys locally. |
 
