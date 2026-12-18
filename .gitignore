@@ -1,0 +1,26 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+reports/
+test-results/
+report.html
+.vscode/
+.idea/
+.DS_Store
+
+.jira-map.json
+
+# Local secrets, private keys and browser sessions
+.env*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+playwright/.auth/
+storageState.json
